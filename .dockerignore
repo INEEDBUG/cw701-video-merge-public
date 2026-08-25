@@ -1,0 +1,14 @@
+.git
+.github
+doc
+*.bat
+
+# Keep recordings and local runtime data out of Docker build context.
+example-input
+example-output
+runtime/state
+*.mp4
+*.mov
+*.mkv
+*.json
+*.log

@@ -1,0 +1,27 @@
+services:
+  video-merge:
+    build: .
+    image: video-merge:local
+    container_name: video-merge-example
+    restart: unless-stopped
+    read_only: true
+    network_mode: none
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      TZ: UTC
+    volumes:
+      # Replace these relative example directories deliberately and locally.
+      # The input mount must remain read-only.
+      - ./example-input:/input:ro
+      - ./example-output:/output:rw
+      - ./runtime/state:/state:rw
+    command:
+      - -source=/input
+      - -output=/output
+      - -state=/state/state.json
+      - -mode=day
+      - -settle=30m
+      - -interval=6h
