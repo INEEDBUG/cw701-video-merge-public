@@ -104,13 +104,11 @@ output/YYYY/MM/DD/HH.mp4
 
 本仓库当前未声明许可证。上游项目的版权和许可证状态请以其仓库为准；若要再分发或用于商业项目，请先完成许可证审查并补充适用的许可证文件。
 
-## 开发者与协作
+## 项目归属
 
 - **INEEDBUG**：产品负责人、关键决策与最终验收。
-- **OpenAI Codex**：AI 开发协作者。
-- **Hermes Agent**：AI 开发协作者。
 
-详细署名见 [AUTHORS.md](AUTHORS.md)。
+详细项目归属见 [AUTHORS.md](AUTHORS.md)。
 
 ## 发布构建
 
