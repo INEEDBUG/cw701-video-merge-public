@@ -103,3 +103,28 @@ output/YYYY/MM/DD/HH.mp4
 ## 许可证说明
 
 本仓库当前未声明许可证。上游项目的版权和许可证状态请以其仓库为准；若要再分发或用于商业项目，请先完成许可证审查并补充适用的许可证文件。
+
+## 开发者与协作
+
+- **INEEDBUG**：产品负责人、关键决策与最终验收。
+- **OpenAI Codex**：AI 开发协作者。
+- **Hermes Agent**：AI 开发协作者。
+
+详细署名见 [AUTHORS.md](AUTHORS.md)。
+
+## 发布构建
+
+使用 Go 1.24 或更高版本生成 Linux amd64/arm64 可执行文件：
+
+```bash
+mkdir -p dist
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+  go build -trimpath -buildvcs=false -ldflags="-s -w" \
+  -o dist/cw701-video-merge_v2.0.0_linux_amd64 .
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
+  go build -trimpath -buildvcs=false -ldflags="-s -w" \
+  -o dist/cw701-video-merge_v2.0.0_linux_arm64 .
+sha256sum dist/cw701-video-merge_v2.0.0_linux_* > dist/SHA256SUMS
+```
+
+本地发布产物放在 `dist/`，该目录默认被 Git 忽略；公开仓库只提交源码和构建说明，不提交二进制。

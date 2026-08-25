@@ -30,3 +30,6 @@
 *.json
 *.log
 *.partial.mp4
+
+# Local release artifacts; publish binaries through a release workflow instead.
+/dist/
