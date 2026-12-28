@@ -1,37 +1,35 @@
 # CW701 Video Safety Merger
 
-一个面向摄像头分片录像的安全合并器。它使用 Go 扫描按小时组织的 MP4 片段，并调用 FFmpeg 进行无损 concat 合并。输入目录可以只读挂载，原始片段不会被删除或覆盖。
+**把 CW701 摄像头的 MP4 短片按天或按小时合成一个文件，保留全部原片。** 适合在 Linux 或 NAS 上整理录像。Go 程序先找出写入已稳定的片段，再调用 FFmpeg 拼接，无需重新编码。
 
-本仓库是可公开分享的代码版本：不包含录像、生产日志、NAS/SMB 路径、网络地址、UUID、凭据、真实部署配置或私有容器镜像。
+[分组预览](#先预览再合并) · [录制中的文件](#正在录制时的行为) · [Docker Compose](#docker-compose) · [下载 v2.0.0](https://github.com/INEEDBUG/cw701-video-merge-public/releases/tag/v2.0.0)
 
-## 目录约定
+> 原始目录可以只读挂载。多台摄像机请分开指定输入、输出和状态文件，避免同一时段的画面混在一起。
 
-扫描器识别以下通用结构：
+## 一组录像如何变成一个文件
+
+小时目录采用十位的 `YYYYMMDDHH` 命名。例如 `2026073010` 是 2026 年 7 月 30 日 10 点这一小时。
 
 ```text
-input/
+example-input/
 └── camera-id/
-    ├── YYYYMMDDHH/
-    │   ├── 10_segment-01.mp4
-    │   └── 10_segment-02.mp4
-    └── ...
+    └── 2026073010/
+        ├── 10_segment-01.mp4
+        └── 10_segment-02.mp4
 ```
 
-小时目录必须是 10 位的 `YYYYMMDDHH`。程序会按完整路径排序片段，并将已经稳定写入的小时目录按天或按小时合并。
+这组片段满足稳定条件后，程序按完整路径排序并拼接，输出取决于所选模式。
 
-## 安全行为
+| 模式 | 示例输出 |
+| --- | --- |
+| `day`（默认） | `example-output/2026/07/2026-07-30.mp4` |
+| `hour` | `example-output/2026/07/30/10.mp4` |
 
-- 默认按天合并，也支持 `-mode hour` 按小时合并。
-- 当前日期、当前小时和仍在写入的片段会被跳过。
-- 原始目录只需要只读挂载；程序没有删除原片的功能。
-- 输出先写入 `.partial.mp4`，通过 FFprobe 校验后再原子改名。
-- 已完成任务使用指纹状态文件记录，重复运行不会重复生成。
-- 已存在的非空输出不会被覆盖。
-- Compose 示例关闭网络、使用只读根文件系统、禁止提权并移除全部 Linux capabilities。
+程序按时间分组，同一输入根目录里的多台摄像机会被合并到同一时间组。如果要分别归档，每台摄像头使用独立的 `-source`、`-output` 和 `-state`。
 
-## 本地运行
+## 先预览，再合并
 
-需要 Go 和 FFmpeg/FFprobe：
+下面按 CI 和 Docker 构建所用的 Go 1.24 演示。实际合并还需要 FFmpeg 和 FFprobe。先把少量已完成的 MP4 副本放进 [example-input/](example-input) 的示例目录结构，再从仓库根目录运行。
 
 ```bash
 go test ./...
@@ -46,33 +44,30 @@ go build -trimpath -o cw701-video-merge .
   -dry-run
 ```
 
-去掉 `-dry-run` 才会调用 FFmpeg 生成输出。`-interval 6h` 可启用定时扫描；`-interval 0`（默认）表示运行一次后退出。
+预览会在扫描期间使用状态目录里的临时锁文件，并列出可合并的组、片段数和输出路径。确认后去掉 `-dry-run` 才会调用 FFmpeg。默认只扫描一次，增加 `-interval 6h` 可每六小时扫描一次。
 
-主要参数：
+| 参数 | 用途 |
+| --- | --- |
+| `-source` | 原始录像根目录 |
+| `-output` | 合并输出目录 |
+| `-state` | 记录已完成任务的状态文件 |
+| `-mode` | `day` 按天，`hour` 按小时 |
+| `-settle` | 小时结束后和片段最后修改后都需经过的等待时间，默认 `30m` |
+| `-max-groups` | 一轮处理的组数上限，`0` 为不限 |
+| `-dry-run` | 预览分组和输出，跳过 FFmpeg |
+| `-ffmpeg` / `-ffprobe` | 可执行文件路径，默认从 PATH 查找 `ffmpeg` 和 `ffprobe` |
+| `-interval` | 常驻扫描间隔，`0` 为运行一次 |
 
-```text
--source       原始录像根目录
--output       合并输出目录
--state        幂等状态文件
--mode         day 或 hour
--settle       文件静默多久后才视为稳定，默认 30m
--max-groups   单次最多处理多少组，0 为不限
--dry-run      只预览，不调用 FFmpeg
--ffmpeg       FFmpeg 可执行文件，默认 ffmpeg
--ffprobe      FFprobe 可执行文件，默认 ffprobe
--interval     常驻扫描间隔，0 为运行一次
-```
+## 正在录制时的行为
 
-## Docker Compose 示例
+- 按天模式跳过当天及之后的录像，按小时模式跳过当前小时及之后的录像。若已进入扫描范围的文件仍在写入或大小为零，整天或整小时的对应组会推迟处理。
+- FFmpeg 先写入 `.partial.mp4` 文件。FFprobe 确认文件大小和时长都大于零后，程序才原子改名为最终输出。
+- 状态文件记录已完成组的指纹。重复运行会跳过指纹已记录且输出仍非空的任务，也会保留已有的非空输出文件。
+- 原始片段不会被删除或覆盖。[扫描、合并与校验的实现](merger.go) · [分组与输出路径测试](merger_test.go)
 
-复制 `compose.example.yml` 后按需要调整本地目录：
+## Docker Compose
 
-```bash
-docker compose -f compose.example.yml build
-docker compose -f compose.example.yml up --abort-on-container-exit
-```
-
-示例只使用仓库内的相对路径：
+[Compose 示例](compose.example.yml)关闭容器网络，使用只读根文件系统，禁止提权并移除全部 Linux capabilities。默认每六小时扫描一次。输入保持只读，输出和状态目录应由容器用户 `65534:65534` 写入。
 
 ```text
 ./example-input  -> /input   (只读)
@@ -80,39 +75,24 @@ docker compose -f compose.example.yml up --abort-on-container-exit
 ./runtime/state  -> /state   (读写)
 ```
 
-运行前请确保输出和状态目录由容器用户 `65534:65534` 可写；不要把生产录像目录直接替换进公开配置文件。
+使用示例目录试跑。部署时在本地副本中调整挂载，生产录像路径留在自己的部署配置里。
 
-## 输出结构
-
-按天：
-
-```text
-output/YYYY/MM/YYYY-MM-DD.mp4
+```bash
+docker compose -f compose.example.yml build
+docker compose -f compose.example.yml up --abort-on-container-exit
 ```
 
-按小时：
+## 来源与许可证
 
-```text
-output/YYYY/MM/DD/HH.mp4
-```
+本项目是独立重写的 Go 实现，参考 [hslr-s/xiaomi-camera-merge](https://github.com/hslr-s/xiaomi-camera-merge) 的 FFmpeg concat 思路，并重新设计了只读输入、稳定性判断、排序、幂等状态、结果校验和容器隔离。公开版只收录源码、测试和通用容器示例，没有复制上游未声明许可证的源文件，也未包含录像、生产日志、NAS/SMB 路径、网络地址、UUID、凭据、私有镜像或本地部署资料。
 
-## 来源与改动范围
+本仓库当前未声明许可证。上游版权和许可证状态以其仓库为准。再分发或商用前，请先完成许可证审查并补充适用的许可证文件。
 
-这是一个独立重写的 Go 实现，设计上参考了 [hslr-s/xiaomi-camera-merge](https://github.com/hslr-s/xiaomi-camera-merge) 的 FFmpeg concat 思路，并针对只读输入、稳定性判断、排序、幂等状态、输出校验和容器隔离重新设计。公开暂存版只发布本项目的 Go 实现、单元测试和通用容器示例，没有复制上游未声明许可证的源文件，也没有包含本地批处理脚本、截图或生产部署资料。
-
-## 许可证说明
-
-本仓库当前未声明许可证。上游项目的版权和许可证状态请以其仓库为准；若要再分发或用于商业项目，请先完成许可证审查并补充适用的许可证文件。
-
-## 项目归属
-
-- **INEEDBUG**：产品负责人、关键决策与最终验收。
-
-详细项目归属见 [AUTHORS.md](AUTHORS.md)。
+[项目归属](AUTHORS.md) · INEEDBUG 负责产品方向、关键决策与最终验收。
 
 ## 发布构建
 
-使用 Go 1.24 或更高版本生成 Linux amd64/arm64 可执行文件：
+使用 Go 1.24 或更高版本构建 Linux amd64 和 arm64 二进制并生成校验和。`dist/` 是 Git 忽略的本地产物目录。
 
 ```bash
 mkdir -p dist
@@ -124,5 +104,3 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
   -o dist/cw701-video-merge_v2.0.0_linux_arm64 .
 sha256sum dist/cw701-video-merge_v2.0.0_linux_* > dist/SHA256SUMS
 ```
-
-本地发布产物放在 `dist/`，该目录默认被 Git 忽略；公开仓库只提交源码和构建说明，不提交二进制。
