@@ -2,6 +2,8 @@
 
 **把 CW701 摄像头的 MP4 短片按天或按小时合成一个文件，保留全部原片。** 适合在 Linux 或 NAS 上整理录像。Go 程序先找出写入已稳定的片段，再调用 FFmpeg 拼接，无需重新编码。
 
+![同一时段的多个 MP4 录像片段按顺序合并为一个视频文件。](docs/images/overview.svg)
+
 [分组预览](#先预览再合并) · [录制中的文件](#正在录制时的行为) · [Docker Compose](#docker-compose) · [下载 v2.0.0](https://github.com/INEEDBUG/cw701-video-merge-public/releases/tag/v2.0.0)
 
 > 原始目录可以只读挂载。多台摄像机请分开指定输入、输出和状态文件，避免同一时段的画面混在一起。
